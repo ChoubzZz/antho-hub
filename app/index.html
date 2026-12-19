@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920">
   <title>Antho Hub</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=0.3.0">
 </head>
 <body>
   <div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
@@ -21,25 +21,21 @@
     <div class="section-title">Regarder</div>
     <section class="cards" id="cards"></section>
 
-    <div class="section-title">Outils</div>
+    <div class="section-title"><span>Twitch en direct</span><span class="count" id="live-count"></span></div>
+    <section class="live-viewport"><div class="live-track" id="live"></div></section>
+
     <section class="pills" id="pills"></section>
   </main>
-
-  <footer>
-    <div class="status" id="status"></div>
-    <div class="hint"><span class="dot blue"></span>Diagnostic</div>
-  </footer>
 
   <aside class="drawer" id="drawer">
     <h2>Diagnostic</h2>
     <div class="rows">
-      <div class="row"><span>API tizen dans la page</span><b id="d-page">…</b></div>
+      <div class="row"><span>Version de la page</span><b id="d-page">…</b></div>
       <div class="row"><span>Service du module (8099)</span><b id="d-service">…</b></div>
       <div class="row"><span>API tizen dans le service</span><b id="d-svc-tizen">…</b></div>
       <div class="row"><span>Connexion TizenBrew (8081)</span><b id="d-ws">…</b></div>
+      <div class="row"><span>Compte Twitch</span><b id="d-twitch">…</b></div>
     </div>
-    <h3>Navigateur</h3>
-    <div class="mono small" id="d-ua">…</div>
     <h3>Dernières touches</h3>
     <div class="mono" id="keys">Appuie sur des touches…</div>
     <h3>Journal</h3>
@@ -53,8 +49,20 @@
     </div>
   </div>
 
+  <div class="overlay hidden" id="login">
+    <div class="login-box">
+      <h2>Connecter Twitch</h2>
+      <p>Sur ton téléphone ou ton ordinateur, ouvre</p>
+      <div class="login-url" id="login-url">twitch.tv/activate</div>
+      <p>et saisis le code</p>
+      <div class="login-code" id="login-code">· · · · · · · ·</div>
+      <p class="login-status" id="login-status">En attente de validation…</p>
+      <p class="login-hint">Retour pour annuler</p>
+    </div>
+  </div>
+
   <div class="toast hidden" id="toast"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=0.3.0"></script>
 </body>
 </html>

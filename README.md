@@ -3,7 +3,7 @@
 Interface d'accueil sur mesure pour TV Samsung (Tizen), sous forme de module [TizenBrew](https://github.com/reisxd/TizenBrew).
 Elle regroupe en un seul écran, navigable à la télécommande, YouTube sans pub (via TizenTube), Twitch et Orange TV.
 
-> Version actuelle : **0.2.0 (V0, diagnostic)**. Elle vérifie ce que la TV autorise (touches, accès aux applis, lancement de TizenTube) avant la construction de l'interface complète.
+> Version actuelle : **0.3.0 (V1)** : accueil, YouTube sans pub, directs Twitch des chaînes suivies, Orange TV.
 
 ## Fonctionnement
 
@@ -11,10 +11,14 @@ Elle regroupe en un seul écran, navigable à la télécommande, YouTube sans pu
 |---|---|
 | `package.json` | Déclare le module à TizenBrew (type `app`, page d'entrée, service, touches) |
 | `app/` | Interface (HTML/CSS/JS), affichée en 1920×1080 |
-| `service/service.js` | Service Node.js en arrière-plan : API locale sur `127.0.0.1:8099` pour lister et lancer les applis de la TV |
+| `service/service.js` | Service Node.js en arrière-plan : API locale sur `127.0.0.1:8099` (applis de la TV, connexion et API Twitch) |
 
 - **YouTube** : le hub demande à TizenBrew (WebSocket `127.0.0.1:8081`) de lancer le module TizenTube.
-- **Twitch / Orange TV** : le hub cherche l'appli officielle par son nom et la lance via l'API `tizen`, depuis la page ou, à défaut, depuis le service.
+- **Twitch / Orange TV** : le service cherche l'appli officielle par son nom et la lance via l'API `tizen` (la page n'y a pas accès).
+- **Directs Twitch** : connexion par code (Device Code Grant Flow, client public, scope `user:read:follows`), puis `GET /helix/streams/followed`, actualisé toutes les 60 s. Les jetons sont stockés sur la TV dans `/home/owner/share/anthohub.json`.
+
+## Mise à jour
+Le service reste en mémoire tant que TizenBrew tourne : après une mise à jour, purger le cache jsDelivr puis redémarrer la TV (Power maintenu jusqu'au logo). Le hub signale un service obsolète.
 
 ## Installation
 

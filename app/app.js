@@ -1,23 +1,23 @@
 /*
- * Antho Hub - V0 (diagnostic)
- * Objectif : verifier sur la TV ce qui est possible avant de construire la vraie interface.
- *  1. Les touches de la telecommande sont-elles captees ?
- *  2. L'API tizen est-elle accessible depuis la page ? Sinon, via le service (port 8099) ?
- *  3. Peut-on lancer TizenTube depuis le hub (via le WebSocket de TizenBrew, port 8081) ?
- *  4. Peut-on lancer Twitch / Orange TV (applis officielles) ?
- * Ecrit en ES5 pour rester compatible avec tous les moteurs Tizen.
+ * Antho Hub - V1
+ * Page d'accueil affichee par TizenBrew. La page n'a pas acces a l'API tizen :
+ * toutes les actions sur la TV et les appels Twitch passent par le service (127.0.0.1:8099).
+ * YouTube passe par TizenBrew lui-meme (WebSocket 127.0.0.1:8081) pour ouvrir TizenTube.
+ * ES5 volontairement.
  */
 (function () {
     'use strict';
 
+    var VERSION = '0.3.0';
     var SERVICE = 'http://127.0.0.1:8099';
     var TB_WS = 'ws://127.0.0.1:8081';
-    var EV = { GetModules: 4, LaunchModule: 5, Error: 8 };
+    var EV = { GetModules: 4, LaunchModule: 5 };
+    var LIVE_REFRESH_MS = 60000;
+    var LIVE_VISIBLE = 4;
 
     var KEYS = {
-        13: 'OK', 37: 'Gauche', 38: 'Haut', 39: 'Droite', 40: 'Bas',
-        10009: 'Retour', 10182: 'Exit', 403: 'Rouge', 404: 'Vert', 405: 'Jaune', 406: 'Bleu',
-        10252: 'Lecture/Pause', 415: 'Lecture', 19: 'Pause'
+        13: 'OK', 37: 'Gauche', 38: 'Haut', 39: 'Droite', 40: 'Bas', 10009: 'Retour',
+        403: 'Rouge', 404: 'Vert', 405: 'Jaune', 406: 'Bleu', 10252: 'Lecture/Pause'
     };
 
     // Icones generiques (pas de logos de marque)
@@ -28,96 +28,49 @@
         grid: '<svg viewBox="0 0 24 24"><path d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h6v6h-6v-6z"/></svg>',
         refresh: '<svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 0 1 7.4 5H17v2h6V5h-2v2.3A10 10 0 1 0 22 12h-2a8 8 0 1 1-8-8z"/></svg>',
         info: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1 8v7h2v-7h-2zm0-3v2h2V7h-2z"/></svg>',
+        user: '<svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 12c5 0 9 2.5 9 5.5V22H3v-2.5C3 16.5 7 14 12 14z"/></svg>',
         power: '<svg viewBox="0 0 24 24"><path d="M11 2h2v10h-2V2zm-4.2 3.3 1.4 1.4A6.5 6.5 0 1 0 15.8 6.7l1.4-1.4A8.5 8.5 0 1 1 6.8 5.3z"/></svg>'
     };
 
-    // Deux rangees : grandes cartes, puis boutons secondaires
-    var ROWS = [
-        [
-            { id: 'youtube', label: 'YouTube', sub: 'Sans pub · TizenTube', cls: 'yt', icon: 'play' },
-            { id: 'twitch', label: 'Twitch', sub: 'Appli officielle', cls: 'tw', icon: 'live' },
-            { id: 'orange', label: 'Orange TV', sub: 'Chaînes et matchs', cls: 'or', icon: 'tv' }
-        ],
-        [
-            { id: 'apps', label: 'Applis installées', icon: 'grid' },
-            { id: 'retest', label: 'Relancer les tests', icon: 'refresh' },
+    var CARDS = [
+        { id: 'youtube', label: 'YouTube', sub: 'Sans pub', cls: 'yt', icon: 'play' },
+        { id: 'twitch', label: 'Twitch', sub: 'Appli officielle', cls: 'tw', icon: 'live' },
+        { id: 'orange', label: 'Orange TV', sub: 'Chaînes et matchs', cls: 'or', icon: 'tv' }
+    ];
+
+    function pills() {
+        return [
+            { id: 'refresh', label: 'Actualiser', icon: 'refresh' },
+            { id: 'twitch-account', label: twitch.connected ? 'Twitch : ' + (twitch.login || 'connecté') : 'Connecter Twitch', icon: 'user' },
+            { id: 'apps', label: 'Applis', icon: 'grid' },
             { id: 'diag', label: 'Diagnostic', icon: 'info' },
             { id: 'exit', label: 'Quitter', icon: 'power' }
-        ]
-    ];
-    var pos = { r: 0, c: 0 };
+        ];
+    }
+
+    // ---------------------------------------------------------------- etat
+    var twitch = { connected: false, login: null, live: [], loaded: false, error: null };
+    var pos = { r: 0, c: 0 };      // r = 0 cartes, 1 directs, 2 boutons
+    var liveScroll = 0;
+    var overlay = null;           // null | 'apps' | 'login'
     var drawerOpen = false;
-    var status = { page: 'wait', service: 'wait', ws: 'wait' };
-
-    var appsOpen = false;
-    var appsList = [];
-    var appsIdx = 0;
+    var appsList = [], appsIdx = 0;
     var keyHistory = [];
+    var loginTimer = null;
 
-    // ---------- utilitaires ----------
+    // ---------------------------------------------------------------- utilitaires
     function $(id) { return document.getElementById(id); }
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+    }
 
     function log(msg) {
         var el = $('log');
         var t = new Date();
-        var line = pad(t.getHours()) + ':' + pad(t.getMinutes()) + ':' + pad(t.getSeconds()) + '  ' + msg;
-        el.textContent = line + '\n' + el.textContent.split('\n').slice(0, 14).join('\n');
-    }
-
-    function pad(n) { return (n < 10 ? '0' : '') + n; }
-
-    function setDiag(id, text, state) {
-        var el = $(id);
-        el.textContent = text;
-        el.className = state || '';
-        var key = { 'd-page': 'page', 'd-service': 'service', 'd-ws': 'ws' }[id];
-        if (key) { status[key] = state; renderStatus(); }
-    }
-
-    function getJSON(url, cb) {
-        var xhr = new XMLHttpRequest();
-        xhr.open('GET', url, true);
-        xhr.timeout = 6000;
-        xhr.onload = function () {
-            var data = null;
-            try { data = JSON.parse(xhr.responseText); } catch (e) { return cb('JSON invalide (' + xhr.status + ')'); }
-            if (data && data.ok === false) return cb(data.error || 'erreur', data);
-            cb(null, data);
-        };
-        xhr.onerror = function () { cb('injoignable'); };
-        xhr.ontimeout = function () { cb('délai dépassé'); };
-        xhr.send();
-    }
-
-    function pageHasTizen() {
-        return typeof window.tizen !== 'undefined' && window.tizen && window.tizen.application;
-    }
-
-    // ---------- rendu ----------
-    function renderTiles() {
-        var html = '';
-        var cards = ROWS[0];
-        for (var i = 0; i < cards.length; i++) {
-            var t = cards[i];
-            html += '<div class="card ' + t.cls + (pos.r === 0 && pos.c === i ? ' focus' : '') + '">' +
-                '<div class="icon">' + ICON[t.icon] + '</div>' +
-                '<div><div class="title">' + t.label + '</div><div class="sub">' + t.sub + '</div></div></div>';
-        }
-        $('cards').innerHTML = html;
-
-        html = '';
-        var pills = ROWS[1];
-        for (var j = 0; j < pills.length; j++) {
-            html += '<div class="pill' + (pos.r === 1 && pos.c === j ? ' focus' : '') + '">' + ICON[pills[j].icon] + '<span>' + pills[j].label + '</span></div>';
-        }
-        $('pills').innerHTML = html;
-    }
-
-    function renderStatus() {
-        var labels = { page: 'API page', service: 'Service', ws: 'TizenBrew' };
-        var html = '';
-        for (var k in labels) html += '<span><i class="dot ' + status[k] + '"></i>' + labels[k] + '</span>';
-        $('status').innerHTML = html;
+        el.textContent = pad(t.getHours()) + ':' + pad(t.getMinutes()) + ':' + pad(t.getSeconds()) + '  ' + msg + '\n' +
+            el.textContent.split('\n').slice(0, 16).join('\n');
     }
 
     var toastTimer = null;
@@ -129,86 +82,200 @@
         toastTimer = setTimeout(function () { el.className = 'toast hidden'; }, 3500);
     }
 
-    function toggleDrawer() {
-        drawerOpen = !drawerOpen;
-        $('drawer').className = 'drawer' + (drawerOpen ? ' open' : '');
+    function setDiag(id, text, state) { var el = $(id); el.textContent = text; el.className = state || ''; }
+
+    // Appel au service local. cb(err, data)
+    function api(path, cb) {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', SERVICE + path, true);
+        xhr.timeout = 15000;
+        xhr.onload = function () {
+            var json = null;
+            try { json = JSON.parse(xhr.responseText); } catch (e) { return cb('réponse invalide (' + xhr.status + ')'); }
+            if (!json.ok) return cb(json.error || 'erreur');
+            cb(null, json.data !== undefined ? json.data : json);
+        };
+        xhr.onerror = function () { cb('service injoignable'); };
+        xhr.ontimeout = function () { cb('délai dépassé'); };
+        xhr.send();
     }
 
-    function renderApps() {
-        var html = '';
-        var start = Math.max(0, appsIdx - 8);
-        var slice = appsList.slice(start, start + 18);
-        for (var i = 0; i < slice.length; i++) {
-            var a = slice[i];
-            html += '<li class="' + (start + i === appsIdx ? 'focus' : '') + '"><span>' + escapeHtml(a.name || '(sans nom)') +
-                '</span><span class="id">' + escapeHtml(a.id) + '</span></li>';
+    function viewers(n) {
+        if (n >= 1000) return (Math.round(n / 100) / 10).toString().replace('.', ',') + ' k';
+        return String(n);
+    }
+
+    // ---------------------------------------------------------------- rendu
+    function render() {
+        var html = '', i;
+        for (i = 0; i < CARDS.length; i++) {
+            var c = CARDS[i];
+            html += '<div class="card ' + c.cls + (pos.r === 0 && pos.c === i ? ' focus' : '') + '">' +
+                '<div class="icon">' + ICON[c.icon] + '</div>' +
+                '<div><div class="title">' + c.label + '</div><div class="sub">' + c.sub + '</div></div></div>';
         }
-        $('apps-list').innerHTML = html || '<li>Aucune application trouvée.</li>';
+        $('cards').innerHTML = html;
+
+        renderLive();
+
+        html = '';
+        var p = pills();
+        for (i = 0; i < p.length; i++) {
+            html += '<div class="pill' + (pos.r === 2 && pos.c === i ? ' focus' : '') + '">' + ICON[p[i].icon] + '<span>' + esc(p[i].label) + '</span></div>';
+        }
+        $('pills').innerHTML = html;
     }
 
-    function escapeHtml(s) {
-        return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+    function liveItems() {
+        if (!twitch.connected) return [{ empty: true, big: 'Connecte ton compte Twitch', small: 'OK pour afficher ici tes chaînes suivies en direct' }];
+        if (twitch.error) return [{ empty: true, big: 'Directs indisponibles', small: twitch.error }];
+        if (!twitch.loaded) return [{ empty: true, big: 'Chargement des directs…', small: '' }];
+        if (!twitch.live.length) return [{ empty: true, big: 'Personne en direct', small: 'Aucune de tes chaînes suivies ne streame en ce moment' }];
+        return twitch.live;
     }
+
+    function renderLive() {
+        var items = liveItems();
+        var html = '';
+        for (var i = 0; i < items.length; i++) {
+            var s = items[i];
+            var f = pos.r === 1 && pos.c === i ? ' focus' : '';
+            if (s.empty) {
+                html += '<div class="live empty' + f + '"><div class="big">' + esc(s.big) + '</div><div class="small2">' + esc(s.small) + '</div></div>';
+                continue;
+            }
+            html += '<div class="live' + f + '">' +
+                '<div class="thumb" style="background-image:url(\'' + esc(s.thumb) + '?t=' + thumbStamp + '\')">' +
+                '<span class="badge">LIVE</span><span class="viewers">' + viewers(s.viewers) + ' spectateurs</span></div>' +
+                '<div class="info"><div class="name">' + esc(s.name) + '</div><div class="game">' + esc(s.game || '—') + '</div>' +
+                '<div class="title">' + esc(s.title) + '</div></div></div>';
+        }
+        $('live').innerHTML = html;
+        $('live').style.transform = 'translateX(' + (-liveScroll * (392 + 32)) + 'px)';
+        $('live-count').textContent = twitch.connected && twitch.loaded && !twitch.error ? '· ' + twitch.live.length + ' en direct' : '';
+    }
+
+    var thumbStamp = Date.now();
 
     var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
     var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
     function tick() {
-        var d = new Date();
-        var h = d.getHours();
+        var d = new Date(), h = d.getHours();
         $('clock').textContent = pad(h) + ':' + pad(d.getMinutes());
         $('greet').textContent = (h >= 18 || h < 5 ? 'Bonsoir' : 'Bonjour') + ' Antho';
         $('date').textContent = JOURS[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()];
     }
 
-    // ---------- tests ----------
-    function runTests() {
-        setDiag('d-ua', navigator.userAgent, 'small');
-
-        if (pageHasTizen()) {
-            var self = '';
-            try { self = ' (' + tizen.application.getCurrentApplication().appInfo.id + ')'; } catch (e) { self = ' (appInfo refusé)'; }
-            setDiag('d-page', 'oui' + self, 'ok');
-        } else {
-            setDiag('d-page', 'non', 'ko');
-        }
-
-        setDiag('d-service', 'test…', 'wait');
-        setDiag('d-svc-tizen', 'test…', 'wait');
-        pingService(0);
-        testWs();
+    function toggleDrawer() {
+        drawerOpen = !drawerOpen;
+        $('drawer').className = 'drawer' + (drawerOpen ? ' open' : '');
     }
 
-    // Le service peut mettre quelques secondes a demarrer (telechargement depuis jsDelivr).
-    function pingService(attempt) {
-        getJSON(SERVICE + '/ping', function (err, data) {
+    // ---------------------------------------------------------------- service et diagnostic
+    function checkService(attempt) {
+        api('/ping', function (err, data) {
             if (err) {
-                if (attempt < 8) return setTimeout(function () { pingService(attempt + 1); }, 1500);
+                if (attempt < 10) return setTimeout(function () { checkService(attempt + 1); }, 1500);
                 setDiag('d-service', 'non (' + err + ')', 'ko');
-                setDiag('d-svc-tizen', '—', 'ko');
+                toast('Service du hub injoignable : redémarre la TV');
                 return log('Service injoignable : ' + err);
             }
-            setDiag('d-service', 'oui · Node ' + data.node, 'ok');
-            setDiag('d-svc-tizen', data.tizen ? 'oui' + (data.self ? ' (' + data.self + ')' : '') : 'non', data.tizen ? 'ok' : 'ko');
-            log('Service OK : ' + JSON.stringify(data));
+            var same = data.version === VERSION;
+            setDiag('d-service', 'v' + data.version + ' · Node ' + data.node, same ? 'ok' : 'ko');
+            setDiag('d-svc-tizen', data.tizen ? 'oui' : 'non', data.tizen ? 'ok' : 'ko');
+            if (!same) {
+                // Le service reste en memoire tant que TizenBrew tourne : apres une mise a jour il faut redemarrer la TV.
+                toast('Ancien service (v' + data.version + ') : redémarre la TV (Power maintenu)');
+                log('Version du service ' + data.version + ' ≠ page ' + VERSION);
+            }
+            refreshTwitch();
         });
     }
 
     function testWs() {
-        setDiag('d-ws', 'test…', 'wait');
-        tbRequestModules(function (err, modules) {
+        tbModules(function (err, modules) {
             if (err) { setDiag('d-ws', 'non (' + err + ')', 'ko'); return log('WebSocket TizenBrew : ' + err); }
             setDiag('d-ws', 'oui · ' + modules.length + ' module(s)', 'ok');
-            log('Modules : ' + modules.map(function (m) { return m.fullName; }).join(', '));
         });
     }
 
-    // ---------- TizenBrew (lancer TizenTube) ----------
-    function tbRequestModules(cb, keepSocket) {
-        var ws;
-        var done = false;
-        try { ws = new WebSocket(TB_WS); } catch (e) { return cb('WebSocket impossible : ' + e.message); }
-        var timer = setTimeout(function () { finish('délai dépassé'); }, 15000);
+    // ---------------------------------------------------------------- Twitch
+    function refreshTwitch() {
+        api('/twitch/status', function (err, st) {
+            if (err) { setDiag('d-twitch', err, 'ko'); return; }
+            twitch.connected = st.connected;
+            twitch.login = st.login;
+            setDiag('d-twitch', st.connected ? (st.login || 'connecté') : 'non connecté', st.connected ? 'ok' : 'wait');
+            if (!st.connected) { render(); return; }
+            api('/twitch/live', function (e, list) {
+                twitch.loaded = true;
+                if (e) {
+                    twitch.error = e;
+                    log('Directs : ' + e);
+                    if (/reconnecte|non connecte/.test(e)) { twitch.connected = false; twitch.error = null; }
+                } else {
+                    twitch.error = null;
+                    list.sort(function (a, b) { return b.viewers - a.viewers; });
+                    twitch.live = list;
+                }
+                thumbStamp = Date.now();
+                clampFocus();
+                render();
+            });
+        });
+    }
 
+    function startLogin() {
+        overlay = 'login';
+        $('login').className = 'overlay';
+        $('login-code').textContent = '· · · · · · · ·';
+        $('login-status').textContent = 'Demande de code…';
+        api('/twitch/login', function (err, p) {
+            if (err) { $('login-status').textContent = 'Erreur : ' + err; return; }
+            $('login-url').textContent = (p.verification_uri || 'https://www.twitch.tv/activate').replace(/^https?:\/\/(www\.)?/, '').replace(/\?.*$/, '');
+            $('login-code').textContent = p.user_code;
+            $('login-status').textContent = 'En attente de validation…';
+            pollLogin();
+        });
+    }
+
+    function pollLogin() {
+        clearTimeout(loginTimer);
+        loginTimer = setTimeout(function () {
+            if (overlay !== 'login') return;
+            api('/twitch/status', function (err, st) {
+                if (overlay !== 'login') return;
+                if (!err && st.connected) {
+                    closeOverlay();
+                    toast('Twitch connecté' + (st.login ? ' : ' + st.login : ''));
+                    twitch.loaded = false;
+                    return refreshTwitch();
+                }
+                if (!err && st.pending && st.pending.error) { $('login-status').textContent = st.pending.error; return; }
+                pollLogin();
+            });
+        }, 3000);
+    }
+
+    function cancelLogin() {
+        clearTimeout(loginTimer);
+        api('/twitch/cancel', function () { });
+        closeOverlay();
+    }
+
+    function openChannel(s) {
+        toast('Ouverture de ' + s.name + '…');
+        api('/twitch/open?login=' + encodeURIComponent(s.login), function (err, r) {
+            if (err) { toast('Twitch : ' + err); return log('Ouverture Twitch : ' + err); }
+            log('Twitch ouvert (' + r.mode + ')' + (r.appcontrolError ? ' · lien profond refusé : ' + r.appcontrolError : ''));
+        });
+    }
+
+    // ---------------------------------------------------------------- TizenBrew / TizenTube
+    function tbModules(cb, keepSocket) {
+        var ws, done = false;
+        try { ws = new WebSocket(TB_WS); } catch (e) { return cb('WebSocket impossible'); }
+        var timer = setTimeout(function () { finish('délai dépassé'); }, 15000);
         function finish(err, modules) {
             if (done) return;
             done = true;
@@ -216,166 +283,167 @@
             if (!keepSocket || err) { try { ws.close(); } catch (e) { } }
             cb(err, modules, ws);
         }
-
         ws.onopen = function () { ws.send(JSON.stringify({ type: EV.GetModules, payload: true })); };
         ws.onerror = function () { finish('connexion refusée'); };
         ws.onmessage = function (ev) {
             var msg;
             try { msg = JSON.parse(ev.data); } catch (e) { return; }
             if (msg.type === EV.GetModules && msg.payload && msg.payload.length !== undefined) finish(null, msg.payload);
-            // Les autres messages (evenements en file d'attente) sont ignores.
         };
     }
 
     function launchTizenTube() {
-        log('Lancement de TizenTube…');
-        tbRequestModules(function (err, modules, ws) {
-            if (err) { toast('TizenTube : échec (voir Diagnostic)'); return log('Échec TizenTube : ' + err); }
+        toast('Ouverture de YouTube…');
+        tbModules(function (err, modules, ws) {
+            if (err) { toast('YouTube : échec (' + err + ')'); return log('TizenTube : ' + err); }
             var mod = null;
             for (var i = 0; i < modules.length; i++) {
                 if (/tizentube/i.test(modules[i].fullName) && modules[i].packageType === 'mods') { mod = modules[i]; break; }
             }
-            if (!mod) { ws.close(); return log('Module TizenTube introuvable dans TizenBrew.'); }
-
-            // Meme sequence que l'interface TizenBrew : enregistrer les touches, prevenir le service, naviguer.
-            if (pageHasTizen() && tizen.tvinputdevice) {
-                for (var k = 0; k < mod.keys.length; k++) { try { tizen.tvinputdevice.registerKey(mod.keys[k]); } catch (e) { } }
-            }
+            if (!mod) { ws.close(); return toast('TizenTube introuvable dans TizenBrew'); }
             ws.send(JSON.stringify({ type: EV.LaunchModule, payload: mod }));
-            log('Module : ' + mod.fullName + ' → ' + mod.appPath);
             setTimeout(function () { location.href = mod.appPath; }, 400);
         }, true);
     }
 
-    // ---------- applis officielles ----------
-    function fetchApps(cb) {
-        if (pageHasTizen()) {
-            try {
-                return tizen.application.getAppsInfo(function (list) {
-                    var out = [];
-                    for (var i = 0; i < list.length; i++) out.push({ id: list[i].id, name: list[i].name, show: list[i].show });
-                    cb(null, out, 'page');
-                }, function (e) { fetchAppsViaService(cb, 'page: ' + e.message); });
-            } catch (e) { return fetchAppsViaService(cb, 'page: ' + e.message); }
-        }
-        fetchAppsViaService(cb);
-    }
-
-    function fetchAppsViaService(cb, prevErr) {
-        getJSON(SERVICE + '/apps', function (err, data) {
-            if (err) return cb((prevErr ? prevErr + ' / ' : '') + 'service: ' + err);
-            cb(null, data.apps, 'service');
-        });
-    }
-
-    function launchApp(id) {
-        log('Lancement de ' + id + '…');
-        if (pageHasTizen()) {
-            try {
-                return tizen.application.launch(id, function () { log('Lancé (page) : ' + id); },
-                    function (e) { log('Échec page (' + e.message + '), essai via service…'); launchViaService(id); });
-            } catch (e) { log('Exception page : ' + e.message); }
-        }
-        launchViaService(id);
-    }
-
-    function launchViaService(id) {
-        getJSON(SERVICE + '/launch?id=' + encodeURIComponent(id), function (err) {
-            log(err ? 'Échec service : ' + err : 'Lancé (service) : ' + id);
-        });
-    }
-
+    // ---------------------------------------------------------------- applis
     function launchByName(regex, label) {
-        fetchApps(function (err, apps, via) {
-            if (err) { toast('Impossible de lister les applis (voir Diagnostic)'); return log('Impossible de lister les applis : ' + err); }
+        toast('Ouverture de ' + label + '…');
+        api('/apps', function (err, apps) {
+            if (err) { toast(label + ' : ' + err); return log('Applis : ' + err); }
             for (var i = 0; i < apps.length; i++) {
                 if (regex.test(apps[i].name || '')) {
-                    log(label + ' trouvé via ' + via + ' : ' + apps[i].name + ' [' + apps[i].id + ']');
-                    return launchApp(apps[i].id);
+                    return api('/launch?id=' + encodeURIComponent(apps[i].id), function (e) {
+                        if (e) { toast(label + ' : ' + e); log('Lancement ' + apps[i].id + ' : ' + e); }
+                    });
                 }
             }
-            log(label + ' introuvable parmi ' + apps.length + ' applis. Ouvre « Applis installées ».');
-            toast(label + ' introuvable : ouvre « Applis installées »');
+            toast(label + ' introuvable : voir « Applis »');
         });
     }
 
     function openApps() {
-        log('Récupération de la liste des applis…');
-        fetchApps(function (err, apps, via) {
-            if (err) return log('Liste impossible : ' + err);
+        api('/apps', function (err, apps) {
+            if (err) return toast('Liste impossible : ' + err);
             apps.sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
             appsList = apps;
             appsIdx = 0;
-            appsOpen = true;
+            overlay = 'apps';
             $('apps').className = 'overlay';
             renderApps();
-            log(apps.length + ' applis (via ' + via + ').');
         });
     }
 
-    function closeApps() {
-        appsOpen = false;
+    function renderApps() {
+        var html = '';
+        var start = Math.max(0, appsIdx - 8);
+        var slice = appsList.slice(start, start + 18);
+        for (var i = 0; i < slice.length; i++) {
+            html += '<li class="' + (start + i === appsIdx ? 'focus' : '') + '"><span>' + esc(slice[i].name || '(sans nom)') +
+                '</span><span class="id">' + esc(slice[i].id) + '</span></li>';
+        }
+        $('apps-list').innerHTML = html || '<li>Aucune application trouvée.</li>';
+    }
+
+    function closeOverlay() {
+        overlay = null;
         $('apps').className = 'overlay hidden';
+        $('login').className = 'overlay hidden';
     }
 
     function exitApp() {
-        try { tizen.application.getCurrentApplication().exit(); }
-        catch (e) { log('Sortie via tizen impossible (' + e.message + '), essai window.close()'); try { window.close(); } catch (e2) { } }
+        try { tizen.application.getCurrentApplication().exit(); } catch (e) { try { window.close(); } catch (e2) { } }
     }
 
-    function activate(id) {
-        if (id === 'youtube') { toast('Ouverture de YouTube…'); return launchTizenTube(); }
-        if (id === 'twitch') return launchByName(/twitch/i, 'Twitch');
-        if (id === 'orange') return launchByName(/orange/i, 'Orange TV');
-        if (id === 'apps') return openApps();
-        if (id === 'retest') { toast('Tests relancés'); return runTests(); }
-        if (id === 'diag') return toggleDrawer();
-        if (id === 'exit') return exitApp();
+    // ---------------------------------------------------------------- actions
+    function activate() {
+        if (pos.r === 0) {
+            var id = CARDS[pos.c].id;
+            if (id === 'youtube') return launchTizenTube();
+            if (id === 'twitch') { toast('Ouverture de Twitch…'); return api('/twitch/open', function (e) { if (e) toast('Twitch : ' + e); }); }
+            if (id === 'orange') return launchByName(/orange/i, 'Orange TV');
+        }
+        if (pos.r === 1) {
+            var s = liveItems()[pos.c];
+            if (s.empty) { if (!twitch.connected) startLogin(); else refreshTwitch(); return; }
+            return openChannel(s);
+        }
+        if (pos.r === 2) {
+            var p = pills()[pos.c].id;
+            if (p === 'refresh') { toast('Actualisation…'); twitch.loaded = twitch.loaded && twitch.connected; return checkService(0); }
+            if (p === 'twitch-account') {
+                if (!twitch.connected) return startLogin();
+                return api('/twitch/logout', function () { twitch = { connected: false, login: null, live: [], loaded: false, error: null }; toast('Twitch déconnecté'); clampFocus(); render(); refreshTwitch(); });
+            }
+            if (p === 'apps') return openApps();
+            if (p === 'diag') return toggleDrawer();
+            if (p === 'exit') return exitApp();
+        }
     }
 
-    // ---------- telecommande ----------
-    function recordKey(e) {
-        var name = KEYS[e.keyCode] || ('code ' + e.keyCode);
-        keyHistory.unshift(name + ' (' + e.keyCode + ')');
+    function rowLength(r) {
+        if (r === 0) return CARDS.length;
+        if (r === 1) return liveItems().length;
+        return pills().length;
+    }
+
+    function clampFocus() {
+        pos.c = Math.min(pos.c, rowLength(pos.r) - 1);
+        var n = liveItems().length;
+        liveScroll = Math.max(0, Math.min(liveScroll, n - LIVE_VISIBLE));
+    }
+
+    function followLiveScroll() {
+        if (pos.r !== 1) return;
+        if (pos.c < liveScroll) liveScroll = pos.c;
+        if (pos.c >= liveScroll + LIVE_VISIBLE) liveScroll = pos.c - LIVE_VISIBLE + 1;
+    }
+
+    // ---------------------------------------------------------------- telecommande
+    document.addEventListener('keydown', function (e) {
+        var code = e.keyCode;
+        keyHistory.unshift((KEYS[code] || 'code') + ' (' + code + ')');
         keyHistory = keyHistory.slice(0, 6);
         $('keys').textContent = keyHistory.join('  ·  ');
-    }
 
-    document.addEventListener('keydown', function (e) {
-        recordKey(e);
-        var code = e.keyCode;
-
-        if (appsOpen) {
+        if (overlay === 'login') {
+            if (code === 10009 || code === 8) cancelLogin();
+            e.preventDefault();
+            return;
+        }
+        if (overlay === 'apps') {
             if (code === 38) appsIdx = Math.max(0, appsIdx - 1);
             else if (code === 40) appsIdx = Math.min(appsList.length - 1, appsIdx + 1);
-            else if (code === 13 && appsList[appsIdx]) { var id = appsList[appsIdx].id; closeApps(); launchApp(id); return; }
-            else if (code === 10009 || code === 8) { closeApps(); e.preventDefault(); return; }
+            else if (code === 13 && appsList[appsIdx]) { var id = appsList[appsIdx].id; closeOverlay(); api('/launch?id=' + encodeURIComponent(id), function (err) { if (err) toast(err); }); return; }
+            else if (code === 10009 || code === 8) { closeOverlay(); e.preventDefault(); return; }
             renderApps();
             e.preventDefault();
             return;
         }
 
         if (code === 406) { toggleDrawer(); e.preventDefault(); return; }
-        if (code === 10009 && drawerOpen) { toggleDrawer(); e.preventDefault(); return; }
+        if (code === 10009) { if (drawerOpen) toggleDrawer(); e.preventDefault(); return; }
 
-        var rowLen = ROWS[pos.r].length;
+        var len = rowLength(pos.r);
         if (code === 37 && pos.c > 0) pos.c--;
-        else if (code === 39 && pos.c < rowLen - 1) pos.c++;
-        else if (code === 38 && pos.r > 0) { pos.r--; pos.c = Math.min(pos.c, ROWS[pos.r].length - 1); }
-        else if (code === 40 && pos.r < ROWS.length - 1) { pos.r++; pos.c = Math.min(pos.c, ROWS[pos.r].length - 1); }
-        else if (code === 13) { activate(ROWS[pos.r][pos.c].id); return; }
-        else if (code === 10009) { e.preventDefault(); log('Retour capté (pas d\'action en V0).'); return; }
+        else if (code === 39 && pos.c < len - 1) pos.c++;
+        else if (code === 38 && pos.r > 0) { pos.r--; pos.c = Math.min(pos.r === 1 ? Math.max(pos.c, liveScroll) : pos.c, rowLength(pos.r) - 1); }
+        else if (code === 40 && pos.r < 2) { pos.r++; pos.c = Math.min(pos.r === 1 ? liveScroll + Math.min(pos.c, LIVE_VISIBLE - 1) : pos.c, rowLength(pos.r) - 1); }
+        else if (code === 13) { activate(); return; }
         else return;
 
         e.preventDefault();
-        renderTiles();
+        followLiveScroll();
+        render();
     });
 
-    // ---------- demarrage ----------
-    renderTiles();
-    renderStatus();
+    // ---------------------------------------------------------------- demarrage
+    setDiag('d-page', 'v' + VERSION, 'ok');
+    render();
     tick();
     setInterval(tick, 10000);
-    log('Antho Hub V0 démarré.');
-    runTests();
+    setInterval(function () { if (twitch.connected && !overlay) refreshTwitch(); }, LIVE_REFRESH_MS);
+    log('Antho Hub ' + VERSION + ' démarré.');
+    checkService(0);
+    testWs();
 })();
