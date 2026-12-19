@@ -1,0 +1,100 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; }
+body {
+  font-family: "SamsungOne", "Samsung Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  background: #07080d; color: #f2f3f8; -webkit-font-smoothing: antialiased;
+}
+
+/* Fond : quelques halos flous, statiques (pas d'animation pour menager le processeur de la TV) */
+.bg { position: fixed; inset: 0; overflow: hidden; z-index: -1; }
+.blob { position: absolute; border-radius: 50%; filter: blur(140px); opacity: .55; }
+.b1 { width: 900px; height: 900px; left: -250px; top: -350px; background: #3b2a8f; }
+.b2 { width: 800px; height: 800px; right: -200px; top: 150px; background: #12385e; opacity: .45; }
+.b3 { width: 700px; height: 700px; left: 600px; bottom: -500px; background: #5a1630; opacity: .35; }
+
+header { display: flex; justify-content: space-between; align-items: flex-end; padding: 72px 120px 0; }
+.greet { font-size: 64px; font-weight: 700; letter-spacing: -1.5px; }
+.date { font-size: 30px; color: #9ea3b8; margin-top: 8px; text-transform: capitalize; }
+.clock { font-size: 112px; font-weight: 300; letter-spacing: -4px; line-height: 1; color: #fff; }
+
+main { padding: 0 120px; }
+.section-title { font-size: 26px; font-weight: 600; color: #8a8fa6; text-transform: uppercase; letter-spacing: 4px; margin: 64px 0 24px; }
+
+/* Grandes cartes */
+.cards { display: flex; gap: 48px; }
+.card {
+  position: relative; width: 528px; height: 330px; border-radius: 32px; padding: 40px;
+  background: rgba(255,255,255,.04); border: 2px solid rgba(255,255,255,.08);
+  display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
+  transition: transform .15s ease-out, box-shadow .15s ease-out, border-color .15s ease-out, background .15s ease-out;
+}
+.card::before { /* degrade de la couleur de la carte */
+  content: ""; position: absolute; inset: 0; opacity: .55;
+  background: radial-gradient(circle at 85% 0%, var(--accent) 0%, transparent 60%);
+  transition: opacity .15s ease-out;
+}
+.card > * { position: relative; }
+.card .icon { width: 96px; height: 96px; border-radius: 26px; background: var(--accent); display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.card .icon svg { width: 52px; height: 52px; fill: #fff; }
+.card .title { font-size: 52px; font-weight: 700; letter-spacing: -1px; }
+.card .sub { font-size: 26px; color: rgba(255,255,255,.65); margin-top: 6px; }
+.card.focus {
+  transform: scale(1.07); border-color: rgba(255,255,255,.9); background: rgba(255,255,255,.08);
+  box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 60px var(--glow);
+}
+.card.focus::before { opacity: .95; }
+.yt { --accent: #e5322d; --glow: rgba(229,50,45,.45); }
+.tw { --accent: #8b5cf6; --glow: rgba(139,92,246,.45); }
+.or { --accent: #ff7a00; --glow: rgba(255,122,0,.45); }
+
+/* Boutons secondaires */
+.pills { display: flex; gap: 24px; }
+.pill {
+  display: flex; align-items: center; gap: 16px; padding: 22px 36px; border-radius: 999px;
+  background: rgba(255,255,255,.05); border: 2px solid rgba(255,255,255,.08);
+  font-size: 28px; color: #d4d7e5; transition: transform .12s ease-out, background .12s, border-color .12s;
+}
+.pill svg { width: 30px; height: 30px; fill: currentColor; opacity: .85; }
+.pill.focus { transform: scale(1.06); background: #fff; color: #0b0d14; border-color: #fff; }
+
+footer { position: fixed; left: 120px; right: 120px; bottom: 56px; display: flex; justify-content: space-between; align-items: center; font-size: 22px; color: #8a8fa6; }
+.status { display: flex; gap: 28px; }
+.status span { display: flex; align-items: center; gap: 10px; }
+.hint { display: flex; align-items: center; gap: 10px; }
+.dot { width: 14px; height: 14px; border-radius: 50%; background: #555b70; display: inline-block; }
+.dot.ok { background: #3ddc84; box-shadow: 0 0 12px rgba(61,220,132,.7); }
+.dot.ko { background: #ff5a5f; box-shadow: 0 0 12px rgba(255,90,95,.6); }
+.dot.wait { background: #f5c46b; }
+.dot.blue { background: #2f7bff; }
+
+/* Panneau de diagnostic (bouton bleu) */
+.drawer {
+  position: fixed; top: 0; right: 0; width: 720px; height: 1080px; padding: 64px 56px;
+  background: #0e101a; box-shadow: -30px 0 80px rgba(0,0,0,.6); border-left: 2px solid rgba(255,255,255,.08);
+  transform: translateX(100%); transition: transform .2s ease-out;
+}
+.drawer.open { transform: translateX(0); }
+.drawer h2 { font-size: 40px; margin-bottom: 28px; }
+.drawer h3 { font-size: 22px; color: #8a8fa6; text-transform: uppercase; letter-spacing: 3px; margin: 32px 0 12px; }
+.row { display: flex; justify-content: space-between; gap: 16px; font-size: 24px; padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.row b { font-weight: 600; text-align: right; }
+.mono { font-family: Menlo, Consolas, monospace; font-size: 20px; color: #c9ccda; }
+.small { font-size: 16px; color: #8a8fa6; word-break: break-all; }
+.log { font-size: 17px; color: #9ea3b8; white-space: pre-wrap; height: 360px; overflow: hidden; }
+.ok { color: #3ddc84; } .ko { color: #ff6b6b; } .wait { color: #f5c46b; }
+
+/* Liste des applis */
+.overlay { position: fixed; inset: 0; background: rgba(4,5,9,.82); display: flex; align-items: center; justify-content: center; }
+.hidden { display: none; }
+.apps-box { width: 1400px; height: 880px; background: #10131e; border: 2px solid rgba(255,255,255,.08); border-radius: 32px; padding: 48px; }
+.apps-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 24px; }
+.apps-head h2 { font-size: 40px; }
+.apps-head span { font-size: 22px; color: #8a8fa6; }
+#apps-list { list-style: none; height: 720px; overflow: hidden; }
+#apps-list li { font-size: 26px; padding: 12px 20px; border-radius: 14px; display: flex; justify-content: space-between; }
+#apps-list li .id { font-family: Menlo, Consolas, monospace; font-size: 20px; color: #8a8fa6; }
+#apps-list li.focus { background: #fff; color: #0b0d14; }
+#apps-list li.focus .id { color: #4a4f63; }
+
+/* Notification */
+.toast { position: fixed; left: 50%; bottom: 130px; transform: translateX(-50%); padding: 20px 36px; border-radius: 999px; background: rgba(255,255,255,.95); color: #0b0d14; font-size: 26px; font-weight: 600; box-shadow: 0 20px 50px rgba(0,0,0,.5); }

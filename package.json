@@ -1,0 +1,17 @@
+{
+  "name": "antho-hub",
+  "appName": "Antho Hub",
+  "version": "0.2.0",
+  "description": "Interface d'accueil sur mesure (V0 diagnostic) : YouTube via TizenTube, Twitch, Orange TV.",
+  "packageType": "app",
+  "appPath": "app/index.html",
+  "serviceFile": "service/service.js",
+  "keys": [
+    "ColorF0Red",
+    "ColorF1Green",
+    "ColorF2Yellow",
+    "ColorF3Blue",
+    "MediaPlayPause"
+  ],
+  "license": "MIT"
+}

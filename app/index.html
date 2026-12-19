@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920">
+  <title>Antho Hub</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+
+  <header>
+    <div>
+      <div class="greet" id="greet">Bonjour Antho</div>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="clock" id="clock">--:--</div>
+  </header>
+
+  <main>
+    <div class="section-title">Regarder</div>
+    <section class="cards" id="cards"></section>
+
+    <div class="section-title">Outils</div>
+    <section class="pills" id="pills"></section>
+  </main>
+
+  <footer>
+    <div class="status" id="status"></div>
+    <div class="hint"><span class="dot blue"></span>Diagnostic</div>
+  </footer>
+
+  <aside class="drawer" id="drawer">
+    <h2>Diagnostic</h2>
+    <div class="rows">
+      <div class="row"><span>API tizen dans la page</span><b id="d-page">…</b></div>
+      <div class="row"><span>Service du module (8099)</span><b id="d-service">…</b></div>
+      <div class="row"><span>API tizen dans le service</span><b id="d-svc-tizen">…</b></div>
+      <div class="row"><span>Connexion TizenBrew (8081)</span><b id="d-ws">…</b></div>
+    </div>
+    <h3>Navigateur</h3>
+    <div class="mono small" id="d-ua">…</div>
+    <h3>Dernières touches</h3>
+    <div class="mono" id="keys">Appuie sur des touches…</div>
+    <h3>Journal</h3>
+    <div class="mono log" id="log"></div>
+  </aside>
+
+  <div class="overlay hidden" id="apps">
+    <div class="apps-box">
+      <div class="apps-head"><h2>Applications installées</h2><span>↑↓ défiler · OK lancer · Retour fermer</span></div>
+      <ul id="apps-list"></ul>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
