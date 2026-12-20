@@ -3,7 +3,7 @@
 Interface d'accueil sur mesure pour TV Samsung (Tizen), sous forme de module [TizenBrew](https://github.com/reisxd/TizenBrew).
 Elle regroupe en un seul écran, navigable à la télécommande, YouTube sans pub (via TizenTube), Twitch et Orange TV.
 
-> Version actuelle : **0.3.0 (V1)** : accueil, YouTube sans pub, directs Twitch des chaînes suivies, Orange TV.
+> Version actuelle : **0.3.1 (V1)** : accueil, YouTube sans pub, directs Twitch des chaînes suivies, Orange TV.
 
 ## Fonctionnement
 
@@ -38,3 +38,7 @@ Le service reste en mémoire tant que TizenBrew tourne : après une mise à jour
 ## Testé sur
 
 Samsung TU43CU7105KXXC, Tizen 9.0, TizenBrew 2.0.5, TizenTube 1.15.2.
+
+## Notes techniques
+- Pas de paramètre de requête (`?v=…`) sur les fichiers : le proxy de TizenBrew déduit le type MIME de l'extension et envoie sinon `application/octet-stream`, que le navigateur refuse pour une feuille de style.
+- Installer le module épinglé sur un commit (`pseudo/antho-hub@<commit>`) : sans version, jsDelivr peut servir des fichiers de commits différents.

@@ -8,7 +8,7 @@
 (function () {
     'use strict';
 
-    var VERSION = '0.3.0';
+    var VERSION = '0.3.1';
     var SERVICE = 'http://127.0.0.1:8099';
     var TB_WS = 'ws://127.0.0.1:8081';
     var EV = { GetModules: 4, LaunchModule: 5 };

@@ -1,7 +1,7 @@
 {
   "name": "antho-hub",
   "appName": "Antho Hub",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Interface d'accueil sur mesure : YouTube sans pub (TizenTube), directs Twitch suivis, Orange TV.",
   "packageType": "app",
   "appPath": "app/index.html",

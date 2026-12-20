@@ -12,7 +12,7 @@ var https = require('https');
 var fs = require('fs');
 var urlLib = require('url');
 
-var VERSION = '0.3.0';
+var VERSION = '0.3.1';
 var PORT = 8099;
 var TWITCH_CLIENT_ID = '08azr824lubjfwo4xdv9rlchesckhr'; // identifiant public de l'appli, pas un secret
 var TWITCH_SCOPES = 'user:read:follows';
